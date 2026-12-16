@@ -54,7 +54,8 @@
   homcs = 13,
   homtoep = 14,
   equalto = 15,
-  cor = 16
+  cor = 16,
+  var1 = 17
 )
 .valid_zipredictcode <- c(
   corrected = 0,

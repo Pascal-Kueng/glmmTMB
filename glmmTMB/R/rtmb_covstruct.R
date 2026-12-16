@@ -147,6 +147,7 @@ termwise_nll <- function(U, theta, term) {
       block_name[1L]
     }
   }
+  if (name == "var1") return(var1_nll(U, theta, term))
   supported <- c(
     "diag", "homdiag", "us", "cs", "homcs", "toep", "homtoep",
     "ar1", "hetar1", "ou", "exp", "gau", "mat", "rr", "propto", "equalto",
@@ -641,4 +642,33 @@ termwise_nll <- function(U, theta, term) {
     fact_load = matrix(numeric(0), 0, 0),
     u = if (inherits(U, "simref")) NULL else as.vector(U)
   )
+}
+
+## termwise_nll() for a var1() term, e.g. var1(0 + role:day | dyad). Within each
+## group, the k latent states u_t (one per level of role) follow a VAR(1):
+## u_t = A u_{t-1} + e_t with e_t ~ N(0, Q), and u_1 ~ N(0, Gamma0), the
+## stationary covariance. theta holds Q as in us() (k log-SDs, then the
+## correlation parameters), then A by rows: A[i, j] is the effect of state j at
+## t - 1 on state i at t.
+var1_nll <- function(U, theta, term) {
+  k <- term$k
+  n_q <- k * (k + 1) / 2
+  sd <- exp(theta[seq_len(k)])
+  corr <- tmb_unstructured_corr(k, theta[k + seq_len(n_q - k)])
+  Q <- corr * (sd %*% t(sd))
+  A <- RTMB::matrix(theta[-seq_len(n_q)], k, k, byrow = TRUE)
+  ## vec(Gamma0) = (I - A %x% A)^{-1} vec(Q)
+  Gamma0 <- RTMB::solve(diag(k^2) - kronecker(A, A), as.vector(Q))
+  Gamma0 <- RTMB::matrix(Gamma0, k, k)
+
+  ## one column per time point and group, time varying fastest
+  dim(U) <- c(k, length(U) / k)
+  n_times <- term$blockSize / k
+  first <- seq(1, ncol(U), by = n_times)
+  last <- first + n_times - 1
+  innov <- U[, -first] - A %*% U[, -last]
+  nll <- -sum(RTMB::dmvnorm(t(U[, first]), Sigma = Gamma0, log = TRUE)) -
+    sum(RTMB::dmvnorm(t(innov), Sigma = Q, log = TRUE))
+  list(nll = nll, corr = corr, sd = sd,
+       fact_load = matrix(numeric(0), 0, 0), u = as.vector(U))
 }
