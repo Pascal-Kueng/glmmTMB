@@ -660,16 +660,37 @@ var1_nll <- function(U, theta, term) {
   ## vec(Gamma0) = (I - A %x% A)^{-1} vec(Q)
   Gamma0 <- RTMB::solve(diag(k^2) - kronecker(A, A), as.vector(Q))
   Gamma0 <- RTMB::matrix(Gamma0, k, k)
-
-  ## one column per time point and group, time varying fastest
-  dim(U) <- c(k, length(U) / k)
   n_times <- term$blockSize / k
-  first <- seq(1, ncol(U), by = n_times)
-  last <- first + n_times - 1
-  u_first <- U[, first, drop = FALSE]
-  innov <- U[, -first, drop = FALSE] - A %*% U[, -last, drop = FALSE]
-  nll <- -sum(RTMB::dmvnorm(t(u_first), Sigma = Gamma0, log = TRUE)) -
-    sum(RTMB::dmvnorm(t(innov), Sigma = Q, log = TRUE))
+
+  simulation <- inherits(U, "simref")
+  nll <- 0
+  if (simulation && term$simCode == .valid_simcode[["zero"]]) {
+    U[] <- 0
+  } else if (simulation && term$simCode == .valid_simcode[["fix"]]) {
+    U[] <- U$getOrig(seq_along(U))
+  } else if (simulation) {
+    ## New states for all groups at once: u_1 from N(0, Gamma0), then
+    ## u_t = A u_{t-1} + e_t
+    draw_mvnorm <- function(Sigma) {
+      t(chol(Sigma)) %*% matrix(stats::rnorm(k * term$blockReps), k)
+    }
+    u_sim <- array(0, c(k, n_times, term$blockReps))
+    u_sim[, 1, ] <- draw_mvnorm(Gamma0)
+    for (j in seq_len(n_times)[-1]) {
+      u_sim[, j, ] <- A %*% u_sim[, j - 1, ] + draw_mvnorm(Q)
+    }
+    U[] <- as.vector(u_sim)
+  } else {
+    ## one column per time point and group, time varying fastest
+    dim(U) <- c(k, length(U) / k)
+    first <- seq(1, ncol(U), by = n_times)
+    last <- first + n_times - 1
+    u_first <- U[, first, drop = FALSE]
+    innov <- U[, -first, drop = FALSE] - A %*% U[, -last, drop = FALSE]
+    nll <- -sum(RTMB::dmvnorm(t(u_first), Sigma = Gamma0, log = TRUE)) -
+      sum(RTMB::dmvnorm(t(innov), Sigma = Q, log = TRUE))
+  }
   list(nll = nll, corr = corr, sd = sd,
-       fact_load = matrix(numeric(0), 0, 0), u = as.vector(U))
+       fact_load = matrix(numeric(0), 0, 0),
+       u = if (simulation) NULL else as.vector(U))
 }

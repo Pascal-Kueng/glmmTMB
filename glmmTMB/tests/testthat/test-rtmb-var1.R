@@ -91,3 +91,32 @@ test_that("exchangeable var1() matches ar1() terms for the sum and difference", 
 test_that("var1() rejects terms other than 0 + f:time", {
   expect_error(fit_var1(y ~ var1(0 + role * day_f | dyad)), "var1\\(\\) expects")
 })
+
+test_that("simulate() draws var1() states from the fitted VAR(1)", {
+  skip_on_cran()
+  m <- fit_var1(f_var1)
+  expect_equal(dim(simulate(m, nsim = 2)), c(nrow(var1_data), 2))
+
+  th <- getME(m, "theta")
+  r <- th[3] / sqrt(1 + th[3]^2)
+  Q <- diag(exp(th[1:2])) %*% matrix(c(1, r, r, 1), 2) %*% diag(exp(th[1:2]))
+  A <- matrix(th[4:7], 2, byrow = TRUE)
+  G0 <- matrix(solve(diag(4) - kronecker(A, A), as.vector(Q)), 2)
+
+  ## 200 simulations of the states, as state x day x (dyad, simulation)
+  set.seed(7003)
+  b <- replicate(200, m$obj$simulate(complete = TRUE)$b)
+  dim(b) <- c(2, n_days, n_dyads * 200)
+  u_prev <- t(matrix(b[, -n_days, ], 2))
+  u_next <- t(matrix(b[, -1, ], 2))
+  A_sim <- t(solve(crossprod(u_prev), crossprod(u_prev, u_next)))
+  expect_equal(A_sim, A, tolerance = 0.03, scale = 1)
+  expect_equal(cov(u_next - u_prev %*% t(A_sim)), Q, tolerance = 0.05,
+               scale = 1)
+  expect_equal(cov(t(b[, 1, ])), G0, tolerance = 0.1, scale = 1)
+
+  set_simcodes(m$obj, "zero")
+  expect_equal(m$obj$simulate(complete = TRUE)$b, rep(0, length(m$obj$report()$b)))
+  set_simcodes(m$obj, "fix")
+  expect_equal(m$obj$simulate(complete = TRUE)$b, m$obj$report()$b)
+})
