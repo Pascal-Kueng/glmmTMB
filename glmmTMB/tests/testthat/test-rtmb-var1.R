@@ -126,16 +126,18 @@ test_that("simulate() draws var1() states from the fitted VAR(1)", {
 
 test_that("predict() works for var1() and forecasts a new day from the last one", {
   skip_on_cran()
+  ## predict() must rebuild the model with RTMB even when TMB is the default
+  local_useRTMB(FALSE)
   m <- fit_var1(f_var1)
   beta <- fixef(m)$cond
   expect_equal(predict(m, re.form = NA), as.vector(getME(m, "X") %*% beta))
+  expect_false(glmmTMB::useRTMB())
 
   ## day 7 is new and unobserved, so its states are A u_6 for dyad 1
   A <- matrix(getME(m, "theta")[4:7], 2, byrow = TRUE)
   u_6 <- getME(m, "b")[2 * n_days - 1:0]
   new_day <- subset(var1_data, dyad == "1" & day_f == "6")
   new_day$day_f <- factor("7", levels = c(levels(var1_data$day_f), "7"))
-  new_day$y <- NA
   expect_equal(predict(m, newdata = new_day, allow.new.levels = TRUE),
                as.vector(beta + A %*% u_6), tolerance = 1e-6)
 })
