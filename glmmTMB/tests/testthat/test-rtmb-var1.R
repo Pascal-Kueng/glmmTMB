@@ -32,8 +32,10 @@ test_that("var1() density matches the dense multivariate normal density", {
   nll_dense <- n_groups * sum(log(diag(R))) - sum(dnorm(z, log = TRUE))
 
   term <- list(k = 2, blockSize = 2 * n_times, blockReps = n_groups)
-  expect_equal(glmmTMB:::var1_nll(as.vector(u), theta, term)$nll, nll_dense,
-               tolerance = 1e-8)
+  nll <- function(th) glmmTMB:::var1_nll(as.vector(u), th, term)$nll
+  expect_equal(nll(theta), nll_dense, tolerance = 1e-8)
+  ## the same on an RTMB tape, where matrix() and kronecker() see AD values
+  expect_equal(RTMB::MakeTape(nll, theta)(theta), nll_dense, tolerance = 1e-8)
 })
 
 ## Simulated dyads: two states (female, male) per dyad and day
@@ -84,4 +86,8 @@ test_that("exchangeable var1() matches ar1() terms for the sum and difference", 
                    ar1(0 + diff:day_f | dyad))
   expect_equal(as.numeric(logLik(m1)), as.numeric(logLik(m2)),
                tolerance = 1e-4, scale = 1)
+})
+
+test_that("var1() rejects terms other than 0 + f:time", {
+  expect_error(fit_var1(y ~ var1(0 + role * day_f | dyad)), "var1\\(\\) expects")
 })

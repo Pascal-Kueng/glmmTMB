@@ -666,8 +666,9 @@ var1_nll <- function(U, theta, term) {
   n_times <- term$blockSize / k
   first <- seq(1, ncol(U), by = n_times)
   last <- first + n_times - 1
-  innov <- U[, -first] - A %*% U[, -last]
-  nll <- -sum(RTMB::dmvnorm(t(U[, first]), Sigma = Gamma0, log = TRUE)) -
+  u_first <- U[, first, drop = FALSE]
+  innov <- U[, -first, drop = FALSE] - A %*% U[, -last, drop = FALSE]
+  nll <- -sum(RTMB::dmvnorm(t(u_first), Sigma = Gamma0, log = TRUE)) -
     sum(RTMB::dmvnorm(t(innov), Sigma = Q, log = TRUE))
   list(nll = nll, corr = corr, sd = sd,
        fact_load = matrix(numeric(0), 0, 0), u = as.vector(U))
