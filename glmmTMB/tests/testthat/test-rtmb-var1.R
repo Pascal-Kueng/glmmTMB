@@ -103,20 +103,23 @@ test_that("simulate() draws var1() states from the fitted VAR(1)", {
   A <- matrix(th[4:7], 2, byrow = TRUE)
   G0 <- matrix(solve(diag(4) - kronecker(A, A), as.vector(Q)), 2)
 
-  ## 200 simulations of the states, as state x day x (dyad, simulation)
+  ## 200 simulations of the states at the fitted parameters, as
+  ## state x day x (dyad, simulation)
+  par <- m$fit$parfull
   set.seed(7003)
-  b <- replicate(200, m$obj$simulate(complete = TRUE)$b)
+  b <- replicate(200, m$obj$simulate(par, complete = TRUE)$b)
   dim(b) <- c(2, n_days, n_dyads * 200)
   u_prev <- t(matrix(b[, -n_days, ], 2))
   u_next <- t(matrix(b[, -1, ], 2))
   A_sim <- t(solve(crossprod(u_prev), crossprod(u_prev, u_next)))
   expect_equal(A_sim, A, tolerance = 0.03, scale = 1)
-  expect_equal(cov(u_next - u_prev %*% t(A_sim)), Q, tolerance = 0.05,
+  expect_equal(cov(u_next - u_prev %*% t(A_sim)), Q, tolerance = 0.02,
                scale = 1)
   expect_equal(cov(t(b[, 1, ])), G0, tolerance = 0.1, scale = 1)
 
+  b_fit <- unname(getME(m, "b"))
   set_simcodes(m$obj, "zero")
-  expect_equal(m$obj$simulate(complete = TRUE)$b, rep(0, length(m$obj$report()$b)))
+  expect_equal(m$obj$simulate(par, complete = TRUE)$b, 0 * b_fit)
   set_simcodes(m$obj, "fix")
-  expect_equal(m$obj$simulate(complete = TRUE)$b, m$obj$report()$b)
+  expect_equal(m$obj$simulate(par, complete = TRUE)$b, b_fit)
 })
