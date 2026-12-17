@@ -1172,7 +1172,7 @@ getReStruc <- function(reTrms, ss=NULL, aa=NULL, reXterms=NULL, fr=NULL, full_co
             tt <- reXterms[[i]]
             lev <- .getXlevels(tt, fr)
             if (attr(tt, "intercept") || !identical(attr(tt, "order"), 2L) ||
-                length(lev) != 2)
+                length(lev) != 2 || prod(lengths(lev)) != blksize[i])
                 stop("var1() expects a term like 0 + f:time, with f and time factors")
             tmp$k <- k <- length(lev[[1]])
             tmp$blockNumTheta <- k * (k + 1) / 2 + k^2 # Q (as us()), then A
