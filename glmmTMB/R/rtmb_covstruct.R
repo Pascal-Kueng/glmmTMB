@@ -147,6 +147,7 @@ termwise_nll <- function(U, theta, term) {
       block_name[1L]
     }
   }
+  if (name == "var1") return(var1_nll(U, theta, term))
   supported <- c(
     "diag", "homdiag", "us", "cs", "homcs", "toep", "homtoep",
     "ar1", "hetar1", "ou", "exp", "gau", "mat", "rr", "propto", "equalto",
@@ -641,4 +642,48 @@ termwise_nll <- function(U, theta, term) {
     fact_load = matrix(numeric(0), 0, 0),
     u = if (inherits(U, "simref")) NULL else as.vector(U)
   )
+}
+
+## Negative log density of a var1(0 + state:time | group) term. In each group,
+## the k states u_t (one per level of state) follow a VAR(1):
+## u_t = A u_{t-1} + e_t with e_t ~ N(0, Q).
+## theta holds the stationary covariance of u_t, Gamma = A Gamma A' + Q, as in
+## us() (log-SDs, then correlation parameters), then A by rows: A[i, j] is the
+## effect of state j at t - 1 on state i at t.
+var1_nll <- function(U, theta, term) {
+  ## 1. Build Gamma, A and Q from theta. Q must be positive definite, which
+  ## rules out any non-stationary A.
+  k <- term$nStates
+  n_times <- term$blockSize / k
+  sd <- exp(theta[seq_len(k)])
+  corr <- tmb_unstructured_corr(k, theta[k + seq_len(choose(k, 2))])
+  A <- RTMB::matrix(utils::tail(theta, k^2), k, k, byrow = TRUE)
+  Gamma <- corr * (sd %*% t(sd))
+  Q <- Gamma - A %*% Gamma %*% t(A)
+
+  ## 2. Evaluate the density in time order. In a random simulation, dmvnorm()
+  ## draws the first states and the innovations, and RTMB stores the states in U.
+  simulation <- inherits(U, "simref")
+  nll <- 0
+  if (simulation && term$simCode == .valid_simcode[["zero"]]) {
+    U[] <- 0
+  } else if (simulation && term$simCode == .valid_simcode[["fix"]]) {
+    U[] <- U$getOrig(seq_along(U))
+  } else {
+    dim(U) <- c(k, n_times, term$blockReps)
+    nll <- -sum(RTMB::dmvnorm(t(U[, 1, ]), Sigma = Gamma, log = TRUE))
+    for (i in seq_len(n_times)[-1]) {
+      innovation <- U[, i, ] - A %*% U[, i - 1, ]
+      nll <- nll - sum(RTMB::dmvnorm(t(innovation), Sigma = Q, log = TRUE))
+    }
+  }
+
+  ## 3. Return the same elements as termwise_nll()
+  return(list(
+    nll = nll,
+    corr = corr,
+    sd = sd,
+    fact_load = matrix(numeric(0), 0, 0),
+    u = if (simulation) NULL else as.vector(U)
+  ))
 }

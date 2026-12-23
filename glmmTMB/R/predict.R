@@ -170,6 +170,10 @@ predict.glmmTMB <- function(object,
     se.fit <- TRUE
   }
   rtmb_fit <- !is.null(environment(object$obj$fn)$rtmb_data_env)
+  ## rebuild the model with the back-end used for fitting
+  old_use_rtmb <- useRTMB()
+  useRTMB(rtmb_fit)
+  on.exit(useRTMB(old_use_rtmb), add = TRUE)
   
   if(is.null(aggregate)) {
     aggregate <- factor()

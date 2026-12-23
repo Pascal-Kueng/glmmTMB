@@ -99,7 +99,8 @@ enum valid_covStruct {
   homcs_covstruct = 13,
   homtoep_covstruct = 14,
   equalto_covstruct = 15,
-  cor_covstruct = 16
+  cor_covstruct = 16,
+  var1_covstruct = 17
 };
 
 // should probably be named just 'predictCode';

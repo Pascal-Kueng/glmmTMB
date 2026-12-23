@@ -1297,5 +1297,6 @@ covstruct_n_sd <- function(struc, blksize) {
            homdiag = , homcs = , homtoep = ,
            ar1 = , ou = , exp = , gau = , mat = 1L,
            cor = 0L,
+           var1 = stop("can't do sd/cor priors for var1() terms yet"),
            as.integer(blksize))
 }
