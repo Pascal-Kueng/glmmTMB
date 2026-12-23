@@ -651,8 +651,8 @@ termwise_nll <- function(U, theta, term) {
 ## us() (log-SDs, then correlation parameters), then A by rows: A[i, j] is the
 ## effect of state j at t - 1 on state i at t.
 var1_nll <- function(U, theta, term) {
-  ## 1. Build Gamma, A and Q from theta. If Q is not positive definite, as for
-  ## any non-stationary A, the density is NaN.
+  ## 1. Build Gamma, A and Q from theta. Q must be positive definite, which
+  ## rules out any non-stationary A.
   k <- term$nStates
   n_times <- term$blockSize / k
   sd <- exp(theta[seq_len(k)])
@@ -661,9 +661,8 @@ var1_nll <- function(U, theta, term) {
   Gamma <- corr * (sd %*% t(sd))
   Q <- Gamma - A %*% Gamma %*% t(A)
 
-  ## 2. Evaluate the density one time point after the other. In a simulation,
-  ## dmvnorm() draws the first states and the innovations instead, and RTMB
-  ## fills U with the matching states.
+  ## 2. Evaluate the density in time order. In a random simulation, dmvnorm()
+  ## draws the first states and the innovations, and RTMB stores the states in U.
   simulation <- inherits(U, "simref")
   nll <- 0
   if (simulation && term$simCode == .valid_simcode[["zero"]]) {
