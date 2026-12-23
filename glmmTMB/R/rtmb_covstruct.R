@@ -644,15 +644,15 @@ termwise_nll <- function(U, theta, term) {
   )
 }
 
-## Negative log density of a var1() term, var1(0 + f:time | g). In each group,
-## the k states u_t (one per level of f) follow a VAR(1):
+## Negative log density of a var1(0 + state:time | group) term. In each group,
+## the k states u_t (one per level of state) follow a VAR(1):
 ## u_t = A u_{t-1} + e_t with e_t ~ N(0, Q).
 ## theta holds the stationary covariance of u_t, Gamma = A Gamma A' + Q, as in
 ## us() (log-SDs, then correlation parameters), then A by rows: A[i, j] is the
 ## effect of state j at t - 1 on state i at t.
 var1_nll <- function(U, theta, term) {
-  ## 1. Build Gamma, A and Q from theta. Q is positive definite only if A is
-  ## stationary, otherwise the density is NaN.
+  ## 1. Build Gamma, A and Q from theta. If Q is not positive definite, as for
+  ## any non-stationary A, the density is NaN.
   k <- term$nStates
   n_times <- term$blockSize / k
   sd <- exp(theta[seq_len(k)])
@@ -662,7 +662,8 @@ var1_nll <- function(U, theta, term) {
   Q <- Gamma - A %*% Gamma %*% t(A)
 
   ## 2. Evaluate the density one time point after the other. In a simulation,
-  ## dmvnorm() draws the states instead.
+  ## dmvnorm() draws the first states and the innovations instead, and RTMB
+  ## fills U with the matching states.
   simulation <- inherits(U, "simref")
   nll <- 0
   if (simulation && term$simCode == .valid_simcode[["zero"]]) {

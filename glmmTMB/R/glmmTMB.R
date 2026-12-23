@@ -1171,7 +1171,7 @@ getReStruc <- function(reTrms, ss=NULL, aa=NULL, reXterms=NULL, fr=NULL, full_co
             n_levels <- lengths(.getXlevels(reXterms[[i]], fr))
             if (!identical(attr(reXterms[[i]], "order"), 2L) ||
                 length(n_levels) != 2 || prod(n_levels) != blksize[i]) {
-                stop("var1() expects a term like 0 + f:time, with the states as factor f and then a time factor")
+                stop("var1() expects a term like 0 + state:time, with two factors and the state first")
             }
             k <- n_levels[[1]]
             tmp$nStates <- k

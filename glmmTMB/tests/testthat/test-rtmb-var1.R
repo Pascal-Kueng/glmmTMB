@@ -17,11 +17,11 @@ states_cov <- function(theta) {
   Gamma <- outer(sd, sd) * matrix(c(1, rho, rho, 1), 2)
   rows <- function(day) 2 * day - 1:0
   Sigma <- matrix(0, 2 * n_days, 2 * n_days)
-  for (s in 1:n_days) {
+  for (first_day in 1:n_days) {
     lagged_cov <- Gamma
-    for (t in s:n_days) {
-      Sigma[rows(t), rows(s)] <- lagged_cov
-      Sigma[rows(s), rows(t)] <- t(lagged_cov)
+    for (later_day in first_day:n_days) {
+      Sigma[rows(later_day), rows(first_day)] <- lagged_cov
+      Sigma[rows(first_day), rows(later_day)] <- t(lagged_cov)
       lagged_cov <- get_A(theta) %*% lagged_cov
     }
   }
@@ -31,13 +31,13 @@ states_cov <- function(theta) {
 ## Two states (female, male) per dyad and day, with an asymmetric A
 set.seed(7002)
 theta <- c(log(c(1.2, 1)), 0.5, 0.5, 0.1, 0.3, 0.3)
-u <- t(chol(states_cov(theta))) %*% matrix(rnorm(2 * n_days * n_dyads), 2 * n_days)
+R <- chol(states_cov(theta))
+z <- matrix(rnorm(2 * n_days * n_dyads), 2 * n_days)
+u <- t(R) %*% z
 var1_data <- expand.grid(role = factor(c("female", "male")),
                          day_f = factor(1:n_days),
                          dyad = factor(1:n_dyads))
-var1_data$female <- as.numeric(var1_data$role == "female")
-var1_data$male <- 1 - var1_data$female
-var1_data$diff <- var1_data$female - var1_data$male
+var1_data$diff <- ifelse(var1_data$role == "female", 1, -1)
 var1_data$y <- as.vector(u)
 
 ## nlminb() can try a non-stationary A on the way, which gives a NaN warning
@@ -48,11 +48,9 @@ fit_var1 <- function(formula, ...) {
     glmmTMB(formula, data = var1_data, dispformula = ~0, control = control, ...)
   )
 }
-f_var1 <- y ~ 0 + female + male + var1(0 + role:day_f | dyad)
+f_var1 <- y ~ 0 + role + var1(0 + role:day_f | dyad)
 
 test_that("var1() density matches the dense multivariate normal density", {
-  R <- chol(states_cov(theta))
-  z <- backsolve(R, u, transpose = TRUE)
   nll_dense <- n_dyads * sum(log(diag(R))) - sum(dnorm(z, log = TRUE))
 
   term <- list(nStates = 2, blockSize = 2 * n_days, blockReps = n_dyads)
@@ -65,9 +63,9 @@ test_that("exchangeable var1() matches ar1() terms for the sum and difference", 
   skip_on_cran()
   ## equal variances, A[1, 1] = A[2, 2] and A[1, 2] = A[2, 1]
   m1 <- fit_var1(f_var1, map = list(theta = factor(c(1, 1, 2, 3, 4, 4, 3))))
-  m2 <- fit_var1(y ~ 0 + female + male + ar1(0 + day_f | dyad) +
+  m2 <- fit_var1(y ~ 0 + role + ar1(0 + day_f | dyad) +
                    ar1(0 + diff:day_f | dyad))
-  expect_equal(c(logLik(m1)), c(logLik(m2)), tolerance = 1e-4, scale = 1)
+  expect_lt(abs(logLik(m1) - logLik(m2)), 1e-4)
 })
 
 test_that("var1() stops for terms and priors it does not support", {
@@ -75,6 +73,8 @@ test_that("var1() stops for terms and priors it does not support", {
                fixed = TRUE)
   expect_error(fit_var1(y ~ var1(1 + role:day_f | dyad)), "var1() expects",
                fixed = TRUE)
+  expect_error(fit_var1(y ~ var1(0 + role:as.numeric(day_f) | dyad)),
+               "var1() expects", fixed = TRUE)
   sd_prior <- data.frame(prior = "normal(0, 1)", class = "theta_sd", coef = "")
   expect_error(fit_var1(f_var1, priors = sd_prior), "can't do sd/cor priors",
                fixed = TRUE)
