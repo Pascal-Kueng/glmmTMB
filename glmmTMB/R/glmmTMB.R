@@ -1139,7 +1139,7 @@ getReStruc <- function(reTrms, ss=NULL, aa=NULL, reXterms=NULL, fr=NULL, full_co
                "homtoep" = blksize,
                "equalto" = blksize * (blksize+1) / 2, #equalto (same as us)
                "cor" = blksize * (blksize-1) / 2, # correlations only (unit SDs)
-               "var1" = NA, # set below, needs the number of states
+               "var1" = NA, # depends on the number of states, set below
                stop(sprintf("undefined number of parameters for covstruct '%s'", struc))
                )
     }
@@ -1168,17 +1168,14 @@ getReStruc <- function(reTrms, ss=NULL, aa=NULL, reXterms=NULL, fr=NULL, full_co
                 stop(paste0(ss[i], "() expects a single, factor variable as the time component"))
             }
         } else if(ss[i] == "var1") {
-            ## var1(0 + f:time | g): one state per level of f
-            term_formula <- reXterms[[i]]
-            n_levels <- lengths(.getXlevels(term_formula, fr))
-            if (attr(term_formula, "intercept") ||
-                !identical(attr(term_formula, "order"), 2L) ||
+            n_levels <- lengths(.getXlevels(reXterms[[i]], fr))
+            if (!identical(attr(reXterms[[i]], "order"), 2L) ||
                 length(n_levels) != 2 || prod(n_levels) != blksize[i]) {
-                stop("var1() expects a term like 0 + f:time, with f and time factors")
+                stop("var1() expects a term like 0 + f:time, with the states as factor f and then a time factor")
             }
             k <- n_levels[[1]]
-            tmp$k <- k
-            tmp$blockNumTheta <- k * (k + 1) / 2 + k^2 # Q as in us(), then A
+            tmp$nStates <- k
+            tmp$blockNumTheta <- k * (k + 1) / 2 + k^2 # covariance as in us(), then A
         } else if(ss[i] == "ou") {
             times <- parseNumLevels(reTrms$cnms[[i]])
             if (ncol(times) != 1)

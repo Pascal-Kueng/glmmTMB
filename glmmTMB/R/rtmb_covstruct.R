@@ -644,52 +644,38 @@ termwise_nll <- function(U, theta, term) {
   )
 }
 
-## Negative log density of a var1() term, e.g. var1(0 + role:day | dyad). Within
-## each group, the k latent states u_t (one per level of role) follow a VAR(1):
-## u_t = A u_{t-1} + e_t with e_t ~ N(0, Q). The first state u_1 has the
-## stationary covariance Gamma0. theta holds Q as in us() (k log-SDs, then the
-## correlation parameters), then A by rows: A[i, j] is the effect of state j at
-## t - 1 on state i at t.
+## Negative log density of a var1() term, var1(0 + f:time | g). In each group,
+## the k states u_t (one per level of f) follow a VAR(1):
+## u_t = A u_{t-1} + e_t with e_t ~ N(0, Q).
+## theta holds the stationary covariance of u_t, Gamma = A Gamma A' + Q, as in
+## us() (log-SDs, then correlation parameters), then A by rows: A[i, j] is the
+## effect of state j at t - 1 on state i at t.
 var1_nll <- function(U, theta, term) {
-  ## 1. Build Q, A and Gamma0 from theta
-  k <- term$k
+  ## 1. Build Gamma, A and Q from theta. Q is positive definite only if A is
+  ## stationary, otherwise the density is NaN.
+  k <- term$nStates
   n_times <- term$blockSize / k
-  n_q_par <- k * (k + 1) / 2
   sd <- exp(theta[seq_len(k)])
-  corr <- tmb_unstructured_corr(k, theta[k + seq_len(n_q_par - k)])
-  Q <- corr * (sd %*% t(sd))
-  A <- RTMB::matrix(theta[-seq_len(n_q_par)], k, k, byrow = TRUE)
-  ## Gamma0 = A Gamma0 A' + Q, so vec(Gamma0) = (I - A %x% A)^{-1} vec(Q)
-  vec_Gamma0 <- RTMB::solve(diag(k^2) - kronecker(A, A), as.vector(Q))
-  Gamma0 <- RTMB::matrix(vec_Gamma0, k, k)
+  corr <- tmb_unstructured_corr(k, theta[k + seq_len(choose(k, 2))])
+  A <- RTMB::matrix(utils::tail(theta, k^2), k, k, byrow = TRUE)
+  Gamma <- corr * (sd %*% t(sd))
+  Q <- Gamma - A %*% Gamma %*% t(A)
 
-  ## 2. Simulate the states or evaluate their density
+  ## 2. Evaluate the density one time point after the other. In a simulation,
+  ## dmvnorm() draws the states instead.
   simulation <- inherits(U, "simref")
   nll <- 0
   if (simulation && term$simCode == .valid_simcode[["zero"]]) {
     U[] <- 0
   } else if (simulation && term$simCode == .valid_simcode[["fix"]]) {
     U[] <- U$getOrig(seq_along(U))
-  } else if (simulation) {
-    draw_mvnorm <- function(Sigma) {
-      z <- matrix(stats::rnorm(k * term$blockReps), k)
-      return(t(chol(Sigma)) %*% z)
-    }
-    u_sim <- array(0, c(k, n_times, term$blockReps))
-    u_sim[, 1, ] <- draw_mvnorm(Gamma0)
-    for (t in seq_len(n_times)[-1]) {
-      u_sim[, t, ] <- A %*% u_sim[, t - 1, ] + draw_mvnorm(Q)
-    }
-    U[] <- as.vector(u_sim)
   } else {
-    ## one column per group and time point, with time varying fastest
-    dim(U) <- c(k, n_times * term$blockReps)
-    first <- seq(1, ncol(U), by = n_times)
-    last <- first + n_times - 1
-    u_first <- U[, first, drop = FALSE]
-    innovations <- U[, -first, drop = FALSE] - A %*% U[, -last, drop = FALSE]
-    nll <- -sum(RTMB::dmvnorm(t(u_first), Sigma = Gamma0, log = TRUE)) -
-      sum(RTMB::dmvnorm(t(innovations), Sigma = Q, log = TRUE))
+    dim(U) <- c(k, n_times, term$blockReps)
+    nll <- -sum(RTMB::dmvnorm(t(U[, 1, ]), Sigma = Gamma, log = TRUE))
+    for (i in seq_len(n_times)[-1]) {
+      innovation <- U[, i, ] - A %*% U[, i - 1, ]
+      nll <- nll - sum(RTMB::dmvnorm(t(innovation), Sigma = Q, log = TRUE))
+    }
   }
 
   ## 3. Return the same elements as termwise_nll()

@@ -42,8 +42,8 @@ expand_re_suffix_priors <- function(priors, info) {
             ## terms that share the previous term's theta have no elements
             if (r$blockNumTheta == 0) return(FALSE)
             lab <- names(.valid_covstruct)[match(r$blockCode, .valid_covstruct)]
-            ## keep rr and var1 so that the per-term code gives its informative error
-            if (lab %in% c("rr", "var1")) return(TRUE)
+            ## keep rr so that the per-term code gives its informative error
+            if (lab == "rr") return(TRUE)
             nsd <- covstruct_n_sd(lab, r$blockSize)
             if (suffix == "sd") nsd > 0 else r$blockNumTheta > nsd
         }, logical(1))
@@ -209,7 +209,6 @@ proc_priors <- function(priors, info = NULL) {
                         blocksize <- re_info[[w]]$blockSize
                         blockcodelab <- names(.valid_covstruct)[match(re_info[[w]]$blockCode, .valid_covstruct)]
                         if (blockcodelab == "rr") stop("can't do priors for rr models yet")
-                        if (blockcodelab == "var1") stop("can't do sd/cor priors for var1() terms yet")
                         nsd <- covstruct_n_sd(blockcodelab, blocksize)
                         if (suffix == "sd") {
                             if (nsd == 0) stop("RE term ", re_term,
